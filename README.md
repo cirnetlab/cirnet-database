@@ -18,20 +18,6 @@ cargo run --locked --release -- --help
 
 [Architecture](docs/en/architecture/overview.md) · [Rust API](docs/en/api/rust-library.md) · [CLI reference](docs/en/api/cli-reference.md) · [Backup and restore](docs/en/operations/backup-and-restore.md) · [Verification](docs/en/contributing/verification.md)
 
-## Tiếng Việt
+## Licensing
 
-CIRNET Database là Rust crate độc lập kèm CLI quản trị native cho
-PostgreSQL và SQLite. Crate cung cấp kết nối, pool, giao dịch, xác minh
-khóa, điều phối migration và quản trị cơ sở dữ liệu cho các adapter sản
-phẩm tin cậy. Sản phẩm sở hữu quản lý schema và chính sách nghiệp vụ.
-
-Dùng Rust 1.90 trở lên và toolchain được ghim trong
-[rust-toolchain.toml](rust-toolchain.toml). Crate khóa SQLx 0.8.6.
-Dùng [hướng dẫn bắt đầu](docs/vi/guides/getting-started.md) để build thử,
-chọn cơ sở dữ liệu và kiểm tra CLI.
-
-[Kiến trúc](docs/vi/architecture/overview.md) · [API Rust](docs/vi/api/rust-library.md) · [Tham chiếu CLI](docs/vi/api/cli-reference.md) · [Sao lưu và phục hồi](docs/vi/operations/backup-and-restore.md) · [Kiểm chứng](docs/vi/contributing/verification.md)
-
-## Licensing · Giấy phép
-
-[License](LICENSE) · [Licensing and provenance · Giấy phép và nguồn gốc](LICENSING.md)
+[License](LICENSE) · [Licensing and provenance](LICENSING.md)
