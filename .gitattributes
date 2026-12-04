@@ -1,0 +1,3 @@
+# Keep the reviewed translation source hashes stable on Windows and Linux.
+docs/en/**/*.md text eol=lf
+docs/vi/**/*.md text eol=lf
