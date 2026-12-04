@@ -1,0 +1,20 @@
+[package]
+name = "cirnet-database"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license-file = "LICENSE"
+description = "Native CIRNET database infrastructure for PostgreSQL and SQLite"
+repository = "https://github.com/cirnetlab/cirnet-database"
+
+[dependencies]
+sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "postgres", "sqlite"] }
+thiserror = "=2.0.17"
+tokio = { version = "=1.48.0", features = ["macros", "rt-multi-thread", "sync", "time", "process"] }
+url = "=2.5.7"
+
+percent-encoding = "=2.3.2"
+uuid = { version = "=1.18.1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
