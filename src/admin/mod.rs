@@ -50,13 +50,15 @@ mod tests {
     use sqlx::Connection;
     use tokio::time::timeout;
 
-    use super::sqlite::open_sqlite;
+    use super::{AdminError, sqlite::open_sqlite};
 
     #[tokio::test]
     async fn long_sqlite_work_is_interrupted_inside_the_database() {
         let options = sqlx::sqlite::SqliteConnectOptions::new().in_memory(true);
         let deadline = Instant::now() + Duration::from_secs(1);
-        let mut connection = open_sqlite(options, deadline).await.unwrap();
+        let mut connection = open_sqlite(options, deadline, AdminError::Failed)
+            .await
+            .unwrap();
         let result = timeout(
             Duration::from_secs(5),
             sqlx::query_scalar::<_, i64>(

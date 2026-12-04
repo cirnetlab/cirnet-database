@@ -129,3 +129,61 @@ async fn postgres_provision_backup_restore_and_dedicated_lock() {
     std::fs::remove_file(backup).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires a disposable loopback PostgreSQL server"]
+async fn postgres_advisory_lock_proves_unsigned_words_and_sticky_loss() {
+    let admin_dsn = std::env::var("CIRNET_DATABASE_TEST_POSTGRES").unwrap();
+    let parsed = url::Url::parse(&admin_dsn).unwrap();
+    assert!(matches!(parsed.host_str(), Some("127.0.0.1" | "[::1]")));
+    assert_eq!(parsed.path(), "/postgres");
+
+    let name = format!("cirnet_lock_fixture_{}", Uuid::new_v4().simple());
+    admin::provision_postgres(&admin_dsn, &name).await.unwrap();
+    let mut url = parsed;
+    url.set_path(&name);
+    let url = url.as_str();
+    let mut observer = PgConnection::connect(url).await.unwrap();
+    for key in [
+        -1,
+        i64::MIN,
+        0,
+        0xffff_ffff,
+        0x4349_524e_4554_0001,
+        i64::MAX,
+    ] {
+        let spec = LockSpec {
+            postgres_key: key,
+            sqlite_suffix: ".test.lock",
+            deadline: Duration::from_secs(3),
+        };
+        let lock = DatabaseLock::acquire(url, spec)
+            .await
+            .unwrap_or_else(|error| panic!("failed to acquire and prove key {key}: {error}"));
+        lock.check().await.unwrap();
+        assert!(matches!(
+            DatabaseLock::acquire(url, spec).await,
+            Err(LockError::Busy)
+        ));
+
+        let terminated: bool = sqlx::query_scalar(
+            "SELECT pg_terminate_backend(pid, 1000) FROM pg_locks
+             WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+               AND locktype = 'advisory' AND mode = 'ExclusiveLock' AND granted AND objsubid = 1",
+        )
+        .fetch_one(&mut observer)
+        .await
+        .unwrap();
+        assert!(
+            terminated,
+            "fixture advisory session should terminate for key {key}"
+        );
+        assert!(matches!(lock.check().await, Err(LockError::Lost)));
+        assert!(lock.is_lost());
+        let successor = DatabaseLock::acquire(url, spec).await.unwrap();
+        assert!(matches!(lock.check().await, Err(LockError::Lost)));
+        successor.check().await.unwrap();
+        drop(successor);
+    }
+    observer.close().await.unwrap();
+}

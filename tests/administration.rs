@@ -73,8 +73,59 @@ async fn sqlite_backup_and_restore_preserve_data_without_clobbering() {
         .unwrap();
     assert_eq!(pair, (1, "example".to_string()));
     pool.close().await;
+    admin::optimize(&url).await.unwrap();
     db.close().await;
     for path in [original, backup, recovered] {
+        std::fs::remove_file(path).unwrap();
+    }
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[tokio::test]
+async fn sqlite_archive_accepts_native_paths_with_special_characters() {
+    use sqlx::{Connection, sqlite::SqliteConnectOptions};
+
+    let dir = session();
+    let root = dir.canonicalize().unwrap();
+    #[cfg(windows)]
+    let backup = root.join("backup #%25.sqlite");
+    #[cfg(not(windows))]
+    let backup = root.join("backup ?#%25.sqlite");
+    let output = root.join("restored #%25.sqlite");
+    let live = dir.join("live.sqlite");
+    let db = WritePool::open_for_migration(&sqlite_url(&live))
+        .await
+        .unwrap();
+    let mut tx = db.begin().await.unwrap();
+    sqlx::query("CREATE TABLE records (id INTEGER PRIMARY KEY)")
+        .execute(sqlite(&mut tx))
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO records VALUES (41)")
+        .execute(sqlite(&mut tx))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    db.close().await;
+
+    admin::backup_sqlite(&sqlite_url(&live), &backup)
+        .await
+        .unwrap();
+    admin::restore_sqlite(&backup, &output).await.unwrap();
+    let options = SqliteConnectOptions::new()
+        .filename(&output)
+        .read_only(true);
+    let mut connection = sqlx::SqliteConnection::connect_with(&options)
+        .await
+        .unwrap();
+    let id: i64 = sqlx::query_scalar("SELECT id FROM records")
+        .fetch_one(&mut connection)
+        .await
+        .unwrap();
+    assert_eq!(id, 41);
+    connection.close().await.unwrap();
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 3);
+    for path in [live, backup, output] {
         std::fs::remove_file(path).unwrap();
     }
     std::fs::remove_dir(dir).unwrap();

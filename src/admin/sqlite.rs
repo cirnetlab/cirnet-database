@@ -2,25 +2,23 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection, SqliteConnection};
 use tokio::time::timeout;
 
 use super::output::Output;
 use super::{AdminError, SQL_BUDGET, TRANSFER_BUDGET};
-use crate::connection::{sqlite_options, sqlite_snapshot_options};
+use crate::connection::{closed_sqlite_snapshot, sqlite_options};
 
-fn sqlite_url(path: &Path) -> Result<String, AdminError> {
-    let name = path.to_str().ok_or(AdminError::InvalidInput)?;
-    if name.contains(['?', '#', '%']) {
-        return Err(AdminError::InvalidInput);
-    }
-    Ok(format!("sqlite:///{}", name.replace('\\', "/")))
+enum CopySource<'a> {
+    Url(&'a str),
+    Snapshot(&'a Path),
 }
 
 async fn check_sqlite(path: &Path) -> Result<(), AdminError> {
     let deadline = Instant::now() + SQL_BUDGET;
-    let options = sqlite_snapshot_options(&sqlite_url(path)?)?;
-    let mut connection = open_sqlite(options, deadline).await?;
+    let options = closed_sqlite_snapshot(SqliteConnectOptions::new().filename(path))?;
+    let mut connection = open_sqlite(options, deadline, AdminError::Failed).await?;
     let verdict: Vec<String> = sqlx::query_scalar("PRAGMA integrity_check(1)")
         .fetch_all(&mut connection)
         .await
@@ -37,7 +35,7 @@ pub async fn backup_sqlite(url: &str, destination: &Path) -> Result<(), AdminErr
     if !url.starts_with("sqlite:") {
         return Err(AdminError::InvalidInput);
     }
-    copy_sqlite(url, destination, false).await
+    copy_sqlite(CopySource::Url(url), destination).await
 }
 
 /// Restore a closed SQLite snapshot to an absent destination.
@@ -45,20 +43,21 @@ pub async fn restore_sqlite(source: &Path, destination: &Path) -> Result<(), Adm
     if !source.is_absolute() || !source.symlink_metadata().is_ok_and(|m| m.is_file()) {
         return Err(AdminError::InvalidInput);
     }
-    copy_sqlite(&sqlite_url(source)?, destination, true).await
+    copy_sqlite(CopySource::Snapshot(source), destination).await
 }
 
-async fn copy_sqlite(
-    url: &str,
-    destination: &Path,
-    require_closed: bool,
-) -> Result<(), AdminError> {
+async fn copy_sqlite(source: CopySource<'_>, destination: &Path) -> Result<(), AdminError> {
     require_no_sidecars(destination)?;
     let output = Output::new(destination)?;
-    if require_closed {
-        sqlite_snapshot_options(url)?;
-    }
-    let options = sqlite_options(url)?
+    let options = match source {
+        CopySource::Url(url) => sqlite_options(url)?,
+        CopySource::Snapshot(path) => {
+            let options = SqliteConnectOptions::new().filename(path);
+            closed_sqlite_snapshot(options.clone())?;
+            options
+        }
+    };
+    let options = options
         .read_only(true)
         .create_if_missing(false)
         .in_memory(false)
@@ -69,7 +68,7 @@ async fn copy_sqlite(
     }
     let deadline = Instant::now() + TRANSFER_BUDGET;
     let path = output.temporary.to_str().ok_or(AdminError::InvalidInput)?;
-    let mut source = open_sqlite(options, deadline).await?;
+    let mut source = open_sqlite(options, deadline, AdminError::Failed).await?;
     let copied = sqlx::query("VACUUM main INTO $1")
         .bind(path)
         .execute(&mut source)
@@ -87,8 +86,9 @@ async fn copy_sqlite(
 // SQLx runs SQLite on its own thread. Abort long VM work there and close
 // the connection before the caller retires the output reservation.
 pub(super) async fn open_sqlite(
-    options: sqlx::sqlite::SqliteConnectOptions,
+    options: SqliteConnectOptions,
     deadline: Instant,
+    connect_error: AdminError,
 ) -> Result<SqliteConnection, AdminError> {
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
@@ -98,7 +98,7 @@ pub(super) async fn open_sqlite(
     let mut connection = timeout(remaining, SqliteConnection::connect_with(&options))
         .await
         .map_err(|_| AdminError::TimedOut)?
-        .map_err(|_| AdminError::Failed)?;
+        .map_err(|_| connect_error)?;
     connection
         .lock_handle()
         .await

@@ -13,9 +13,13 @@ còn thiếu theo thứ tự. Khởi tạo có thể bắt đầu khi chưa có 
 Thay đổi nghiệp vụ và các mốc được commit cùng lúc sau bước cuối. Một
 bước thất bại khiến giao dịch rollback.
 
+Dùng một chuỗi migration có thẩm quyền cho mỗi cơ sở dữ liệu, schema
+và profile được chọn. Tên mốc cố định là `alembic_version`. Các chuỗi
+độc lập cần schema PostgreSQL riêng hoặc tệp SQLite riêng.
+
 Kết nối thông thường không chạy migration. Adapter nghiệp vụ có thể gọi
 `Pool::require_alembic_revision` để yêu cầu đúng một mốc khớp. Xem
 [hướng dẫn tích hợp](../guides/domain-integration.md).
 
 <!-- source: docs/en/architecture/migration-and-ownership.md -->
-<!-- source-sha256: 54647e29be3bb0f42129dfe3ac871abfdba31c92bc6f2d3de7fccfe095af0e07 -->
+<!-- source-sha256: 091fbb1fdab92b90b8239c89a358a20d17155c6ea81b7679e7c3c72c1ede6fb2 -->

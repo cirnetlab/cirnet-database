@@ -71,7 +71,15 @@ impl Pool {
     pub async fn close(&self) {
         match self {
             Pool::Postgres(pool) => pool.close().await,
-            Pool::Sqlite(pool) => pool.close().await,
+            Pool::Sqlite(pool) => {
+                pool.close().await;
+                // SQLx 0.8.6 can return the last checkout to the idle queue
+                // after close's final drain, while close awaits its permit.
+                // No new checkout is possible once close has completed.
+                if pool.size() != 0 {
+                    pool.close().await;
+                }
+            }
         }
     }
 }

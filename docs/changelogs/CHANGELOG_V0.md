@@ -11,6 +11,17 @@
 - Add matching English and Vietnamese architecture, API, guides,
   operations and contributor documentation.
 
+### Fixed
+
+- Prove ownership of PostgreSQL advisory locks across the signed 64-bit
+  key range.
+- Handle native SQLite archive paths, including Windows verbatim paths
+  and platform-valid filename characters, without URL conversion.
+- Enforce the SQLite planner deadline inside the database worker and
+  close it before returning.
+- Drain SQLite checkouts returned during pool shutdown before releasing
+  the owning file.
+
 ## v0.1.0 — Development
 
 - Introduce the native PostgreSQL and SQLite persistence infrastructure

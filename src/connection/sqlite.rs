@@ -21,7 +21,12 @@ pub(crate) fn sqlite_options(url: &str) -> Result<SqliteConnectOptions, DbError>
 pub(crate) fn sqlite_snapshot_options(url: &str) -> Result<SqliteConnectOptions, DbError> {
     // SQLAlchemy's third slash separates the driver from the filename.
     // SQLx uses two slashes and treats the remaining path verbatim.
-    let options = sqlite_options(url)?;
+    closed_sqlite_snapshot(sqlite_options(url)?)
+}
+
+pub(crate) fn closed_sqlite_snapshot(
+    options: SqliteConnectOptions,
+) -> Result<SqliteConnectOptions, DbError> {
     let path = fs::canonicalize(options.get_filename()).map_err(|_| DbError::Unavailable)?;
     if !path.is_file() {
         return Err(DbError::Unavailable);

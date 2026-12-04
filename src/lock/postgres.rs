@@ -53,7 +53,7 @@ impl PostgresAuthority {
                      )",
                 )
                 .bind(self.pid)
-                .bind(self.spec.postgres_key >> 32)
+                .bind((self.spec.postgres_key >> 32) & 0xffff_ffff)
                 .bind(self.spec.postgres_key & 0xffff_ffff)
                 .fetch_one(&mut *connection)
                 .await
